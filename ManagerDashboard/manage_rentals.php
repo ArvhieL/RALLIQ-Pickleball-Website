@@ -273,7 +273,7 @@ $has_active_filters = ($filter_court_id > 0 || $filter_date !== '' || $filter_st
                     <span class="badge rounded-pill bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2">
                         ₱<?php echo number_format($total_revenue, 2); ?> Revenue
                     </span>
-                    <a href="facility_scheduling.php" class="btn btn-sm btn-outline-primary ms-1">Block Hours</a>
+                    <a href="facility_scheduling.php" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center justify-content-center ms-1">Block Hours</a>
                 </div>
             </div>
         </div>
@@ -365,7 +365,7 @@ $has_active_filters = ($filter_court_id > 0 || $filter_date !== '' || $filter_st
                     <input type="date" id="filter_date" name="filter_date" class="form-control form-control-custom" value="<?php echo htmlspecialchars($filter_date); ?>">
                 </div>
 
-                <div class="col-12 col-sm-6 col-md-3">
+                <div class="col-12 col-sm-6 col-md-2">
                     <label for="status" class="form-label form-label-custom">Booking Status</label>
                     <select id="status" name="status" class="form-select form-control-custom">
                         <option value="ALL" <?php echo ($filter_status === 'ALL') ? 'selected' : ''; ?>>All Statuses</option>
@@ -375,10 +375,14 @@ $has_active_filters = ($filter_court_id > 0 || $filter_date !== '' || $filter_st
                     </select>
                 </div>
 
-                <div class="col-12 col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary w-100">Filter</button>
+                <div class="col-12 col-md-3 d-flex align-items-stretch gap-2">
+                    <button type="submit" class="btn btn-primary flex-fill d-inline-flex align-items-center justify-content-center py-2">
+                        Filter
+                    </button>
                     <?php if ($has_active_filters): ?>
-                        <a href="manage_rentals.php" class="btn btn-light rounded-pill px-3 fw-semibold border">Reset</a>
+                        <a href="manage_rentals.php" class="btn btn-light flex-fill d-inline-flex align-items-center justify-content-center rounded-pill py-2 px-3 fw-semibold border">
+                            Reset
+                        </a>
                     <?php endif; ?>
                 </div>
             </form>
@@ -487,14 +491,14 @@ $has_active_filters = ($filter_court_id > 0 || $filter_date !== '' || $filter_st
 
                                     <td class="text-end">
                                         <?php if ($status_val === 'Confirmed'): ?>
-                                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                            <div class="d-inline-flex flex-wrap align-items-center justify-content-end gap-2">
                                                 <form method="POST" action="manage_rentals.php" class="m-0">
                                                     <input type="hidden" name="action" value="mark_completed">
                                                     <input type="hidden" name="booking_id" value="<?php echo $bid; ?>">
                                                     <input type="hidden" name="return_court_id" value="<?php echo $filter_court_id; ?>">
                                                     <input type="hidden" name="return_filter_date" value="<?php echo htmlspecialchars($filter_date); ?>">
                                                     <input type="hidden" name="return_status" value="<?php echo htmlspecialchars($filter_status); ?>">
-                                                    <button type="submit" class="btn btn-sm btn-soft-orange px-3">
+                                                    <button type="submit" class="btn btn-sm btn-soft-orange d-inline-flex align-items-center justify-content-center py-1 px-3">
                                                         Complete
                                                     </button>
                                                 </form>
@@ -505,7 +509,7 @@ $has_active_filters = ($filter_court_id > 0 || $filter_date !== '' || $filter_st
                                                     <input type="hidden" name="return_court_id" value="<?php echo $filter_court_id; ?>">
                                                     <input type="hidden" name="return_filter_date" value="<?php echo htmlspecialchars($filter_date); ?>">
                                                     <input type="hidden" name="return_status" value="<?php echo htmlspecialchars($filter_status); ?>">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill d-inline-flex align-items-center justify-content-center py-1 px-3 fw-semibold">
                                                         Cancel
                                                     </button>
                                                 </form>
@@ -531,7 +535,7 @@ $has_active_filters = ($filter_court_id > 0 || $filter_date !== '' || $filter_st
                         <?php endif; ?>
                     </p>
                     <?php if ($has_active_filters): ?>
-                        <a href="manage_rentals.php" class="btn btn-primary btn-sm px-4">Clear Filters</a>
+                        <a href="manage_rentals.php" class="btn btn-primary btn-sm d-inline-flex align-items-center justify-content-center px-4">Clear Filters</a>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
