@@ -28,6 +28,14 @@ function failJoin($play_id, $message) {
     exit();
 }
 
+function getSqlErrorDetail() {
+    $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
+    if (!empty($errors) && isset($errors[0]['message'])) {
+        return " (" . $errors[0]['message'] . ")";
+    }
+    return "";
+}
+
 if ($play_id <= 0) {
     header("Location: open_plays.php");
     exit();
@@ -69,7 +77,7 @@ if ($play_date_str < $today || ($play_date_str === $today && $start_time_str <= 
 
 // Begin transaction with zero open cursors on $conn
 if (sqlsrv_begin_transaction($conn) === false) {
-    failJoin($play_id, "Unable to start registration transaction. Please try again.");
+    failJoin($play_id, "Unable to start registration transaction." . getSqlErrorDetail());
 }
 
 // 2. Check live confirmed roster capacity
@@ -82,8 +90,9 @@ $sql_count = "
 ";
 $stmt_count = sqlsrv_query($conn, $sql_count, [$play_id]);
 if ($stmt_count === false) {
+    $err = getSqlErrorDetail();
     sqlsrv_rollback($conn);
-    failJoin($play_id, "Database error while checking available spots.");
+    failJoin($play_id, "Database error while checking available spots." . $err);
 }
 $count_row = sqlsrv_fetch_array($stmt_count, SQLSRV_FETCH_ASSOC) ?: ['booked_slots' => 0];
 sqlsrv_free_stmt($stmt_count);
@@ -119,11 +128,12 @@ $booking_params = [
 $stmt_booking = sqlsrv_query($conn, $sql_booking, $booking_params);
 
 if (!$stmt_booking || !($bk_row = sqlsrv_fetch_array($stmt_booking, SQLSRV_FETCH_ASSOC))) {
+    $err = getSqlErrorDetail();
     if ($stmt_booking) {
         sqlsrv_free_stmt($stmt_booking);
     }
     sqlsrv_rollback($conn);
-    failJoin($play_id, "Database error while creating your booking receipt.");
+    failJoin($play_id, "Database error while creating your booking receipt." . $err);
 }
 $booking_id = (int)$bk_row['booking_id'];
 sqlsrv_free_stmt($stmt_booking);
@@ -135,8 +145,9 @@ $sql_roster = "
 ";
 $stmt_primary = sqlsrv_query($conn, $sql_roster, [$play_id, $booking_id, $user_id, null]);
 if ($stmt_primary === false) {
+    $err = getSqlErrorDetail();
     sqlsrv_rollback($conn);
-    failJoin($play_id, "Database error while registering your spot on the roster.");
+    failJoin($play_id, "Database error while registering your spot on the roster." . $err);
 }
 sqlsrv_free_stmt($stmt_primary);
 
@@ -150,8 +161,9 @@ for ($g = 0; $g < ($slot_count - 1); $g++) {
 
     $stmt_guest = sqlsrv_query($conn, $sql_roster, [$play_id, $booking_id, $user_id, $guest_label]);
     if ($stmt_guest === false) {
+        $err = getSqlErrorDetail();
         sqlsrv_rollback($conn);
-        failJoin($play_id, "Database error while registering your guest spot(s).");
+        failJoin($play_id, "Database error while registering your guest spot(s)." . $err);
     }
     sqlsrv_free_stmt($stmt_guest);
 }
