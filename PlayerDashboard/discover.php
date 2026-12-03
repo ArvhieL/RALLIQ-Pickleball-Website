@@ -20,6 +20,9 @@ if ($stmt_prof && sqlsrv_has_rows($stmt_prof)) {
         $display_avatar = $prof['avatar_url'];
     }
 }
+if ($stmt_prof) {
+    sqlsrv_free_stmt($stmt_prof);
+}
 
 // Read GET filter inputs
 $search_q     = trim($_GET['q'] ?? '');
@@ -34,6 +37,7 @@ if ($res_cities) {
     while ($c_row = sqlsrv_fetch_array($res_cities, SQLSRV_FETCH_ASSOC)) {
         $cities[] = $c_row['city'];
     }
+    sqlsrv_free_stmt($res_cities);
 }
 
 // Fetch active courts with venue info and cover photo
@@ -87,6 +91,7 @@ if ($stmt_courts) {
     while ($row = sqlsrv_fetch_array($stmt_courts, SQLSRV_FETCH_ASSOC)) {
         $courts[] = $row;
     }
+    sqlsrv_free_stmt($stmt_courts);
 }
 ?>
 <!DOCTYPE html>
@@ -123,7 +128,7 @@ if ($stmt_courts) {
         <!-- Filter Bar -->
         <section class="card card-custom p-4 mb-4">
             <form action="discover.php" method="GET" class="row g-3 align-items-end">
-                <div class="col-12 col-md-4">
+                <div class="col-12 col-md-3">
                     <label for="q" class="form-label-custom small">Search Venue or Court</label>
                     <input type="text" id="q" name="q" class="form-control form-control-custom" placeholder="e.g., Imus, Championship..." value="<?php echo htmlspecialchars($search_q); ?>">
                 </div>
@@ -171,10 +176,14 @@ if ($stmt_courts) {
                     </select>
                 </div>
 
-                <div class="col-12 col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary w-100">Filter</button>
+                <div class="col-12 col-md-3 d-flex align-items-center gap-2">
+                    <button type="submit" class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center">
+                        Filter
+                    </button>
                     <?php if ($search_q !== '' || $filter_city !== '' || $filter_type !== '' || $filter_surf !== ''): ?>
-                        <a href="discover.php" class="btn btn-outline-secondary rounded-pill px-3" title="Reset filters">Reset</a>
+                        <a href="discover.php" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold d-inline-flex align-items-center justify-content-center flex-shrink-0" style="padding-top: 0.65rem; padding-bottom: 0.65rem;" title="Reset filters">
+                            Reset
+                        </a>
                     <?php endif; ?>
                 </div>
             </form>

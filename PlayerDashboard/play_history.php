@@ -28,8 +28,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST['cancel_booking_id']))
               AND (booking_date > ? OR (booking_date = ? AND start_time > ?))
         ";
         $stmt_verify = sqlsrv_query($conn, $sql_verify, [$cancel_id, $user_id, $today, $today, $now_time]);
+        $can_cancel  = ($stmt_verify && sqlsrv_has_rows($stmt_verify));
+        if ($stmt_verify) {
+            sqlsrv_free_stmt($stmt_verify);
+        }
 
-        if ($stmt_verify && sqlsrv_has_rows($stmt_verify)) {
+        if ($can_cancel) {
             $sql_cancel = "
                 UPDATE dbo.bookings
                 SET status = 'Cancelled'
@@ -41,6 +45,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST['cancel_booking_id']))
             $stmt_cancel = sqlsrv_query($conn, $sql_cancel, [$cancel_id, $user_id]);
 
             if ($stmt_cancel !== false) {
+                sqlsrv_free_stmt($stmt_cancel);
                 header("Location: play_history.php?status=cancelled");
                 exit();
             }
@@ -59,6 +64,9 @@ if ($stmt_prof && sqlsrv_has_rows($stmt_prof)) {
     if (!empty($prof['avatar_url'])) {
         $display_avatar = $prof['avatar_url'];
     }
+}
+if ($stmt_prof) {
+    sqlsrv_free_stmt($stmt_prof);
 }
 
 // Optional type filter (?type=Private_Rental or ?type=Open_Play)
@@ -136,10 +144,11 @@ if ($stmt_history) {
 
         $all_records[] = $row;
     }
+    sqlsrv_free_stmt($stmt_history);
 }
 
-$flash_booking_msg = $_SESSION['booking_success'] ?? '';
-unset($_SESSION['booking_success']);
+$flash_booking_msg = $_SESSION['booking_success'] ?? ($_SESSION['flash_success'] ?? '');
+unset($_SESSION['booking_success'], $_SESSION['flash_success']);
 
 function renderHistoryCard(array $item, string $today, string $now_time): void {
     $booking_id   = (int)$item['booking_id'];
@@ -162,7 +171,7 @@ function renderHistoryCard(array $item, string $today, string $now_time): void {
             ? $item['play_title']
             : 'Open Play Session (Cancelled by Venue)';
         $slots = (int)$item['roster_slots'];
-        $sub_meta = $item['court_name'] . ' (' . $item['court_type'] . ')';
+        $sub_meta = htmlspecialchars($item['court_name'] . ' (' . $item['court_type'] . ')');
         if ($slots > 0) {
             $sub_meta .= ' &bull; ' . $slots . ' Spot' . ($slots > 1 ? 's' : '');
         }
@@ -170,8 +179,6 @@ function renderHistoryCard(array $item, string $today, string $now_time): void {
         $headline = $item['court_name'] . ' (' . $item['court_type'] . ')';
         $sub_meta = 'Private Full-Court Reservation';
     }
-
-    $loc_line = $item['venue_name'] . (!empty($item['city']) ? ' &bull; ' . $item['city'] : '');
     ?>
     <div class="card card-custom p-4">
         <div class="row align-items-center gy-3">
@@ -195,7 +202,9 @@ function renderHistoryCard(array $item, string $today, string $now_time): void {
 
                 <h2 class="h5 fw-bold mb-1"><?php echo htmlspecialchars($headline); ?></h2>
                 <p class="small fw-semibold mb-1" style="color: var(--color-forest);"><?php echo htmlspecialchars($date_label); ?> &bull; <?php echo htmlspecialchars($time_label); ?></p>
-                <p class="small fw-semibold mb-0"><?php echo htmlspecialchars($loc_line); ?></p>
+                <p class="small fw-semibold mb-0">
+                    <?php echo htmlspecialchars($item['venue_name']); ?><?php echo !empty($item['city']) ? ' &bull; ' . htmlspecialchars($item['city']) : ''; ?>
+                </p>
                 <p class="small text-stone mb-0"><?php echo $sub_meta; ?></p>
                 <?php if ($booked_on !== ''): ?>
                     <p class="small text-stone mt-1 mb-0" style="font-size: 0.78rem;">Booked on <?php echo htmlspecialchars($booked_on); ?></p>

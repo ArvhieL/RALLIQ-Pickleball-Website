@@ -37,12 +37,7 @@ if ($slot_count < 1 || $slot_count > 10) {
     failJoin($play_id, "Please select a valid number of spots.");
 }
 
-// Begin transaction so capacity check, booking receipt, and roster inserts stay atomic
-if (sqlsrv_begin_transaction($conn) === false) {
-    failJoin($play_id, "Unable to start registration transaction. Please try again.");
-}
-
-// 1. Fetch Open Play details and verify court is active
+// 1. Fetch Open Play details and verify court is active BEFORE starting transaction
 $sql_play = "
     SELECT o.play_id, o.court_id, o.title, o.play_date, o.start_time, o.end_time, o.fee, o.max_slots
     FROM dbo.open_plays AS o
@@ -53,20 +48,28 @@ $sql_play = "
 $stmt_play = sqlsrv_query($conn, $sql_play, [$play_id]);
 
 if (!$stmt_play || !sqlsrv_has_rows($stmt_play)) {
-    sqlsrv_rollback($conn);
+    if ($stmt_play) {
+        sqlsrv_free_stmt($stmt_play);
+    }
     header("Location: open_plays.php");
     exit();
 }
 
 $play = sqlsrv_fetch_array($stmt_play, SQLSRV_FETCH_ASSOC);
-$play_date_str = $play['play_date']->format('Y-m-d');
+sqlsrv_free_stmt($stmt_play);
+
+$play_date_str  = $play['play_date']->format('Y-m-d');
 $start_time_str = $play['start_time']->format('H:i:s');
 $end_time_str   = $play['end_time']->format('H:i:s');
 
 // Verify session has not already started
 if ($play_date_str < $today || ($play_date_str === $today && $start_time_str <= $now_time)) {
-    sqlsrv_rollback($conn);
     failJoin($play_id, "This Open Play session has already started.");
+}
+
+// Begin transaction with zero open cursors on $conn
+if (sqlsrv_begin_transaction($conn) === false) {
+    failJoin($play_id, "Unable to start registration transaction. Please try again.");
 }
 
 // 2. Check live confirmed roster capacity
@@ -78,7 +81,13 @@ $sql_count = "
       AND b.status = 'Confirmed'
 ";
 $stmt_count = sqlsrv_query($conn, $sql_count, [$play_id]);
-$count_row  = $stmt_count ? sqlsrv_fetch_array($stmt_count, SQLSRV_FETCH_ASSOC) : ['booked_slots' => 0];
+if ($stmt_count === false) {
+    sqlsrv_rollback($conn);
+    failJoin($play_id, "Database error while checking available spots.");
+}
+$count_row = sqlsrv_fetch_array($stmt_count, SQLSRV_FETCH_ASSOC) ?: ['booked_slots' => 0];
+sqlsrv_free_stmt($stmt_count);
+
 $booked_slots    = (int)$count_row['booked_slots'];
 $remaining_slots = (int)$play['max_slots'] - $booked_slots;
 
@@ -93,9 +102,9 @@ if ($remaining_slots < $slot_count) {
 // 3. Insert parent Open_Play booking record into dbo.bookings
 $total_amount = round($slot_count * (float)$play['fee'], 2);
 $sql_booking = "
-    INSERT INTO dbo.bookings (user_id, court_id, play_id, booking_type, booking_date, start_time, end_time, total_amount, status, created_at)
+    INSERT INTO dbo.bookings (user_id, court_id, play_id, booking_type, booking_date, start_time, end_time, slots_reserved, total_amount, status, created_at)
     OUTPUT INSERTED.booking_id
-    VALUES (?, ?, ?, 'Open_Play', ?, ?, ?, ?, 'Confirmed', GETDATE())
+    VALUES (?, ?, ?, 'Open_Play', ?, ?, ?, ?, ?, 'Confirmed', GETDATE())
 ";
 $booking_params = [
     $user_id,
@@ -104,16 +113,20 @@ $booking_params = [
     $play_date_str,
     $start_time_str,
     $end_time_str,
+    $slot_count,
     $total_amount
 ];
 $stmt_booking = sqlsrv_query($conn, $sql_booking, $booking_params);
 
 if (!$stmt_booking || !($bk_row = sqlsrv_fetch_array($stmt_booking, SQLSRV_FETCH_ASSOC))) {
+    if ($stmt_booking) {
+        sqlsrv_free_stmt($stmt_booking);
+    }
     sqlsrv_rollback($conn);
     failJoin($play_id, "Database error while creating your booking receipt.");
 }
-
 $booking_id = (int)$bk_row['booking_id'];
+sqlsrv_free_stmt($stmt_booking);
 
 // 4. Insert primary player's own roster row (guest_name = NULL)
 $sql_roster = "
@@ -125,20 +138,22 @@ if ($stmt_primary === false) {
     sqlsrv_rollback($conn);
     failJoin($play_id, "Database error while registering your spot on the roster.");
 }
+sqlsrv_free_stmt($stmt_primary);
 
-// 5. Insert any additional guest roster rows
+// 5. Insert any additional guest roster rows (capped at 50 chars to match nvarchar(50))
 for ($g = 0; $g < ($slot_count - 1); $g++) {
     $raw_guest = is_array($guest_names) && isset($guest_names[$g]) ? trim($guest_names[$g]) : '';
-    if (strlen($raw_guest) > 100) {
-        $raw_guest = substr($raw_guest, 0, 100);
-    }
     $guest_label = ($raw_guest !== '') ? $raw_guest : ('Guest #' . ($g + 1) . ' (' . $first_name . ')');
+    if (mb_strlen($guest_label, 'UTF-8') > 50) {
+        $guest_label = mb_substr($guest_label, 0, 50, 'UTF-8');
+    }
 
     $stmt_guest = sqlsrv_query($conn, $sql_roster, [$play_id, $booking_id, $user_id, $guest_label]);
     if ($stmt_guest === false) {
         sqlsrv_rollback($conn);
         failJoin($play_id, "Database error while registering your guest spot(s).");
     }
+    sqlsrv_free_stmt($stmt_guest);
 }
 
 sqlsrv_commit($conn);

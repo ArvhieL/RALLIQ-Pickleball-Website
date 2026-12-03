@@ -55,10 +55,14 @@ if ($booking_date === $today && $start_time <= $now_time) {
 $sql_court = "SELECT court_id, court_name, court_type FROM dbo.courts WHERE court_id = ? AND is_active = 1";
 $stmt_court = sqlsrv_query($conn, $sql_court, [$court_id]);
 if (!$stmt_court || !sqlsrv_has_rows($stmt_court)) {
+    if ($stmt_court) {
+        sqlsrv_free_stmt($stmt_court);
+    }
     header("Location: discover.php");
     exit();
 }
 $court = sqlsrv_fetch_array($stmt_court, SQLSRV_FETCH_ASSOC);
+sqlsrv_free_stmt($stmt_court);
 
 // Calculate exact total_amount based on duration and court type
 $hours = (strtotime($end_time) - strtotime($start_time)) / 3600;
@@ -69,7 +73,7 @@ if ($total_amount <= 0) {
     failBooking($court_id, $booking_date, "Invalid reservation duration.");
 }
 
-// Begin transaction to prevent double-booking race conditions
+// Begin transaction with zero open cursors on $conn
 if (sqlsrv_begin_transaction($conn) === false) {
     failBooking($court_id, $booking_date, "Could not start booking transaction. Please try again.");
 }
@@ -88,6 +92,10 @@ $sql_conflict_bookings = "
       AND b.end_time > ?
 ";
 $stmt_cb = sqlsrv_query($conn, $sql_conflict_bookings, [$court_id, $booking_date, $end_time, $start_time]);
+$has_booking_conflict = ($stmt_cb !== false && sqlsrv_has_rows($stmt_cb));
+if ($stmt_cb !== false) {
+    sqlsrv_free_stmt($stmt_cb);
+}
 
 // 2. Check conflict against scheduled Open Plays (even if 0 players have joined yet)
 $sql_conflict_op = "
@@ -99,16 +107,20 @@ $sql_conflict_op = "
       AND o.end_time > ?
 ";
 $stmt_op = sqlsrv_query($conn, $sql_conflict_op, [$court_id, $booking_date, $end_time, $start_time]);
+$has_op_conflict = ($stmt_op !== false && sqlsrv_has_rows($stmt_op));
+if ($stmt_op !== false) {
+    sqlsrv_free_stmt($stmt_op);
+}
 
-if (($stmt_cb && sqlsrv_has_rows($stmt_cb)) || ($stmt_op && sqlsrv_has_rows($stmt_op))) {
+if ($has_booking_conflict || $has_op_conflict) {
     sqlsrv_rollback($conn);
     failBooking($court_id, $booking_date, "That time slot overlaps with an existing reservation, Open Play, or blocked maintenance window.");
 }
 
 // Insert confirmed private court rental
 $sql_insert = "
-    INSERT INTO dbo.bookings (user_id, court_id, play_id, booking_type, booking_date, start_time, end_time, total_amount, status, created_at)
-    VALUES (?, ?, NULL, 'Private_Rental', ?, ?, ?, ?, 'Confirmed', GETDATE())
+    INSERT INTO dbo.bookings (user_id, court_id, play_id, booking_type, booking_date, start_time, end_time, slots_reserved, total_amount, status, created_at)
+    VALUES (?, ?, NULL, 'Private_Rental', ?, ?, ?, 1, ?, 'Confirmed', GETDATE())
 ";
 $insert_params = [$user_id, $court_id, $booking_date, $start_time, $end_time, $total_amount];
 $stmt_insert   = sqlsrv_query($conn, $sql_insert, $insert_params);
@@ -117,9 +129,10 @@ if ($stmt_insert === false) {
     sqlsrv_rollback($conn);
     failBooking($court_id, $booking_date, "Database error while saving your reservation. Please try again.");
 }
+sqlsrv_free_stmt($stmt_insert);
 
 sqlsrv_commit($conn);
 
-$_SESSION['flash_success'] = "Court reserved! " . $court['court_name'] . " is confirmed for " . date('M j, Y', strtotime($booking_date)) . " (" . date('g:i A', strtotime($start_time)) . " - " . date('g:i A', strtotime($end_time)) . ").";
-header("Location: play_history.php");
+$_SESSION['booking_success'] = "Court reserved! " . $court['court_name'] . " is confirmed for " . date('M j, Y', strtotime($booking_date)) . " (" . date('g:i A', strtotime($start_time)) . " - " . date('g:i A', strtotime($end_time)) . ").";
+header("Location: play_history.php?status=booked");
 exit();
