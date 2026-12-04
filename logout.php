@@ -1,10 +1,9 @@
 <?php
 session_start();
 
-// Clear all session variables
+// Clear session data & cookie
 $_SESSION = [];
 
-// Delete the session cookie from the browser if present
 if (ini_get("session.use_cookies")) {
     $params = session_get_cookie_params();
     setcookie(
@@ -18,10 +17,7 @@ if (ini_get("session.use_cookies")) {
     );
 }
 
-// Destroy the active server-side session
 session_destroy();
 
-// Redirect to the unified login page with a confirmation flag
 header("Location: login.php?status=logged_out");
 exit();
-?>

@@ -1,7 +1,7 @@
 <?php
 session_start();
 
-// 1. Redirect already-authenticated users to their respective dashboards
+// Active session routing
 if (isset($_SESSION['user_id']) && isset($_SESSION['role'])) {
     if ($_SESSION['role'] === 'Manager') {
         header("Location: ManagerDashboard/manager_dashboard.php");
@@ -12,20 +12,9 @@ if (isset($_SESSION['user_id']) && isset($_SESSION['role'])) {
     }
 }
 
-// 2. SQL Server Connection
-$serverName = "LAPTOP-QIJJ9RAT\\SQLEXPRESS";
-$connectionOptions = [
-    "Database" => "FinalProject",
-    "Uid"      => "",
-    "PWD"      => ""
-];
+require_once 'includes/db.php';
 
-$conn = sqlsrv_connect($serverName, $connectionOptions);
-if ($conn === false) {
-    die(print_r(sqlsrv_errors(), true));
-}
-
-// 3. Handle Registration Form Submission
+// Handle registration POST
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $email         = isset($_POST['email']) ? trim($_POST['email']) : '';
     $password      = isset($_POST['password']) ? trim($_POST['password']) : '';
@@ -37,7 +26,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $mobile_number = isset($_POST['mobile_number']) ? trim($_POST['mobile_number']) : '';
     $raw_skill     = isset($_POST['skill_level']) ? trim($_POST['skill_level']) : '';
 
-    // Validate required NOT NULL fields & allowed roles
     if (
         $email === '' || $password === '' || $role === '' ||
         $first_name === '' || $last_name === '' ||
@@ -52,18 +40,21 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         exit();
     }
 
-    // Store NULL for skill_level when Manager or left unselected
     $skill_level = ($role === 'Player' && $raw_skill !== '') ? $raw_skill : null;
 
-    // Check if email already exists
+    // Duplicate email check
     $sql_check  = "SELECT user_id FROM users WHERE email = ?";
     $stmt_check = sqlsrv_query($conn, $sql_check, [$email]);
-    if ($stmt_check !== false && sqlsrv_has_rows($stmt_check)) {
+    $exists     = ($stmt_check !== false && sqlsrv_has_rows($stmt_check));
+    if ($stmt_check !== false) {
+        sqlsrv_free_stmt($stmt_check);
+    }
+    if ($exists) {
         header("Location: signup.php?error=email_exists");
         exit();
     }
 
-    // Handle Avatar Upload (short unique filename fits safely in nvarchar(50))
+    // Avatar upload
     $avatar_filename = "default_avatar.png";
 
     if (isset($_FILES['avatar_url']) && $_FILES['avatar_url']['error'] === UPLOAD_ERR_OK) {
@@ -88,7 +79,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
     }
 
-    // Parameterized INSERT into dbo.users
+    // Insert user record
     $sql_insert = "
         INSERT INTO users
             (email, password, role, first_name, last_name, gender, city, mobile_number, skill_level, avatar_url)
@@ -111,6 +102,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $stmt_insert = sqlsrv_query($conn, $sql_insert, $params);
 
     if ($stmt_insert !== false) {
+        sqlsrv_free_stmt($stmt_insert);
         header("Location: signup_success.php");
         exit();
     } else {
@@ -119,7 +111,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-// 4. Resolve Error Alert Message
+// Alert messages
 $error_message = '';
 if (isset($_GET['error'])) {
     switch ($_GET['error']) {
@@ -148,54 +140,36 @@ if (isset($_GET['error'])) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sign Up - RALLIQ</title>
 
-    <!-- Bootstrap 5.2.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
-
-    <!-- RALLIQ Orange & Slate Theme -->
-    <link rel="stylesheet" href="ralliq-theme.css?v=4">
-
-    <style>
-        .signup-hero-panel {
-            background-image:
-                linear-gradient(135deg, rgba(30, 36, 43, 0.84) 0%, rgba(30, 36, 43, 0.58) 60%, rgba(255, 107, 43, 0.32) 100%),
-                url('assets/RalliQ Background Splash 2.png');
-            background-size: cover;
-            background-position: center;
-            min-height: 100vh;
-            border-right: 4px solid var(--color-orange);
-        }
-    </style>
+    <link rel="stylesheet" href="ralliq-theme.css?v=5">
 </head>
 <body class="min-vh-100 p-0">
 
     <div class="container-fluid p-0">
         <div class="row g-0 min-vh-100">
 
-            <!-- Left Column: Full-Height Splash Hero (Desktop) -->
-            <div class="d-none d-lg-flex col-lg-5 signup-hero-panel align-items-center p-5">
+            <!-- Hero Panel -->
+            <div class="d-none d-lg-flex col-lg-5 auth-hero-signup align-items-center p-5">
                 <div class="w-100 px-xl-4">
                     <h1 class="display-3 fw-bold text-white mb-3">JOIN<br>THE<br>CLUB.</h1>
-                    <p class="fs-5 text-white opacity-75 mb-0" style="max-width: 400px;">
+                    <p class="fs-5 text-white opacity-75 mb-0 auth-hero-copy">
                         Create your RALLIQ profile to reserve courts, join open plays, or manage your pickleball facility.
                     </p>
                 </div>
             </div>
 
-            <!-- Right Column: Registration Form Card -->
+            <!-- Registration Card -->
             <div class="col-12 col-lg-7 d-flex flex-column justify-content-center p-4 p-md-5">
-                <div class="w-100 mx-auto" style="max-width: 620px;">
-
+                <div class="w-100 mx-auto auth-card-signup">
                     <div class="card card-custom p-4 p-md-5">
                         <div class="card-body p-0">
 
-                            <!-- Brand Logo & Subheading -->
                             <div class="text-center border-bottom pb-4 mb-4">
-                                <img src="assets/RalliQ Main Logo.png" alt="RALLIQ Logo" class="img-fluid mb-3" style="max-width: 220px;">
+                                <img src="assets/RalliQ Main Logo.png" alt="RALLIQ Logo" class="img-fluid mb-3 auth-logo">
                                 <h2 class="h5 fw-bold mb-1">Create Your Account</h2>
                                 <p class="small text-stone mb-0">Fill in your details below to get started on the court</p>
                             </div>
 
-                            <!-- Validation & Error Alert -->
                             <?php if ($error_message !== ''): ?>
                                 <div class="alert alert-danger text-center small fw-medium rounded-3 py-2 mb-4" role="alert">
                                     <?php echo htmlspecialchars($error_message); ?>
@@ -205,7 +179,7 @@ if (isset($_GET['error'])) {
                             <!-- Sign Up Form -->
                             <form action="signup.php" method="POST" enctype="multipart/form-data">
 
-                                <!-- Section 1: Account Credentials & Role -->
+                                <!-- Account Details -->
                                 <h6 class="fw-bold mb-3">Account Details</h6>
                                 <div class="row g-3 mb-4">
                                     <div class="col-md-6">
@@ -225,7 +199,7 @@ if (isset($_GET['error'])) {
                                     </div>
                                 </div>
 
-                                <!-- Section 2: Personal Information -->
+                                <!-- Personal Information -->
                                 <h6 class="fw-bold mb-3">Personal Information</h6>
                                 <div class="row g-3 mb-4">
                                     <div class="col-md-6">
@@ -255,7 +229,7 @@ if (isset($_GET['error'])) {
                                     </div>
                                 </div>
 
-                                <!-- Section 3: Profile Setup -->
+                                <!-- Profile Setup -->
                                 <h6 class="fw-bold mb-3">Profile Setup</h6>
                                 <div class="row g-3 mb-4">
                                     <div class="col-md-6" id="skill_level_group">
@@ -278,7 +252,6 @@ if (isset($_GET['error'])) {
                                 </button>
                             </form>
 
-                            <!-- Login Footer Link -->
                             <div class="text-center border-top pt-4 mt-4">
                                 <p class="small text-stone mb-1">Already have an account?</p>
                                 <a href="login.php" class="text-orange fw-semibold text-decoration-none">
@@ -288,14 +261,12 @@ if (isset($_GET['error'])) {
 
                         </div>
                     </div>
-
                 </div>
             </div>
 
         </div>
     </div>
 
-    <!-- Bootstrap 5.2.3 JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-kenU1KFdBIe4zVF0s0G1M5b4hcpxyD9F7jL+jjXkk+Q2h455rYXK/7HAuoJl+0I4" crossorigin="anonymous"></script>
 </body>
 </html>

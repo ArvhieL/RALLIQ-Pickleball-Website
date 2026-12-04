@@ -8,7 +8,7 @@ $dashboard_url = ($user_role === 'Manager')
     ? 'ManagerDashboard/manager_dashboard.php'
     : 'PlayerDashboard/player_dashboard.php';
 
-// 1. Live Platform Metrics from SQL Server Tables
+// Platform metrics
 $stats = [
     'venues'   => 0,
     'courts'   => 0,
@@ -16,123 +16,123 @@ $stats = [
     'sessions' => 0,
 ];
 
-if (isset($conn) && $conn) {
-    $sql_stats = "
-        SELECT
-            (SELECT COUNT(*) FROM dbo.venues) AS total_venues,
-            (SELECT COUNT(*) FROM dbo.courts WHERE is_active = 1) AS total_courts,
-            (SELECT COUNT(*) FROM dbo.users WHERE role = 'Player') AS total_players,
-            (SELECT COUNT(*) FROM dbo.open_plays) AS total_sessions
-    ";
-    $stmt_stats = sqlsrv_query($conn, $sql_stats);
-    if ($stmt_stats && ($row = sqlsrv_fetch_array($stmt_stats, SQLSRV_FETCH_ASSOC))) {
+$sql_stats = "
+    SELECT
+        (SELECT COUNT(*) FROM dbo.venues) AS total_venues,
+        (SELECT COUNT(*) FROM dbo.courts WHERE is_active = 1) AS total_courts,
+        (SELECT COUNT(*) FROM dbo.users WHERE role = 'Player') AS total_players,
+        (SELECT COUNT(*) FROM dbo.open_plays) AS total_sessions
+";
+$stmt_stats = sqlsrv_query($conn, $sql_stats);
+if ($stmt_stats) {
+    if ($row = sqlsrv_fetch_array($stmt_stats, SQLSRV_FETCH_ASSOC)) {
         $stats['venues']   = (int)$row['total_venues'];
         $stats['courts']   = (int)$row['total_courts'];
         $stats['players']  = (int)$row['total_players'];
         $stats['sessions'] = (int)$row['total_sessions'];
     }
+    sqlsrv_free_stmt($stmt_stats);
 }
 
-// 2. Location Search & Quick City Filter Pills (dbo.venues)
+// Venue location search
 $search_location  = trim($_GET['location'] ?? '');
 $available_cities = [];
 $searched_venues  = [];
 
-if (isset($conn) && $conn) {
-    $sql_cities = "
-        SELECT DISTINCT LTRIM(RTRIM(city)) AS city_name
-        FROM dbo.venues
-        WHERE city IS NOT NULL AND LTRIM(RTRIM(city)) <> ''
-        ORDER BY city_name ASC
-    ";
-    $stmt_cities = sqlsrv_query($conn, $sql_cities);
-    if ($stmt_cities) {
-        while ($c_row = sqlsrv_fetch_array($stmt_cities, SQLSRV_FETCH_ASSOC)) {
-            $available_cities[] = $c_row['city_name'];
-        }
+$sql_cities = "
+    SELECT DISTINCT LTRIM(RTRIM(city)) AS city_name
+    FROM dbo.venues
+    WHERE city IS NOT NULL AND LTRIM(RTRIM(city)) <> ''
+    ORDER BY city_name ASC
+";
+$stmt_cities = sqlsrv_query($conn, $sql_cities);
+if ($stmt_cities) {
+    while ($c_row = sqlsrv_fetch_array($stmt_cities, SQLSRV_FETCH_ASSOC)) {
+        $available_cities[] = $c_row['city_name'];
     }
-
-    if ($search_location !== '') {
-        $like_term = '%' . $search_location . '%';
-        $sql_venues = "
-            SELECT
-                v.venue_id,
-                v.venue_name,
-                v.address,
-                v.city,
-                v.venue_photo,
-                (
-                    SELECT COUNT(*)
-                    FROM dbo.courts AS c
-                    WHERE c.venue_id = v.venue_id AND c.is_active = 1
-                ) AS active_courts
-            FROM dbo.venues AS v
-            WHERE v.city LIKE ?
-               OR v.address LIKE ?
-               OR v.venue_name LIKE ?
-            ORDER BY v.venue_name ASC
-        ";
-        $stmt_venues = sqlsrv_query($conn, $sql_venues, [$like_term, $like_term, $like_term]);
-    } else {
-        $sql_venues = "
-            SELECT TOP 6
-                v.venue_id,
-                v.venue_name,
-                v.address,
-                v.city,
-                v.venue_photo,
-                (
-                    SELECT COUNT(*)
-                    FROM dbo.courts AS c
-                    WHERE c.venue_id = v.venue_id AND c.is_active = 1
-                ) AS active_courts
-            FROM dbo.venues AS v
-            ORDER BY v.date_created DESC, v.venue_id DESC
-        ";
-        $stmt_venues = sqlsrv_query($conn, $sql_venues);
-    }
-
-    if ($stmt_venues) {
-        while ($v_row = sqlsrv_fetch_array($stmt_venues, SQLSRV_FETCH_ASSOC)) {
-            $searched_venues[] = $v_row;
-        }
-    }
+    sqlsrv_free_stmt($stmt_cities);
 }
 
-// 3. Upcoming Open Play Sessions Preview (dbo.open_plays)
-$upcoming_plays = [];
-if (isset($conn) && $conn) {
-    $today = date('Y-m-d');
-    $sql_plays = "
-        SELECT TOP 3
-            o.play_id,
-            o.title,
-            o.skill_level_req,
-            o.play_date,
-            o.start_time,
-            o.end_time,
-            o.max_slots,
-            c.court_name,
+if ($search_location !== '') {
+    $like_term  = '%' . $search_location . '%';
+    $sql_venues = "
+        SELECT
+            v.venue_id,
             v.venue_name,
+            v.address,
             v.city,
+            v.venue_photo,
             (
                 SELECT COUNT(*)
-                FROM dbo.open_play_roster AS r
-                WHERE r.play_id = o.play_id
-            ) AS booked_slots
-        FROM dbo.open_plays AS o
-        INNER JOIN dbo.courts AS c ON o.court_id = c.court_id
-        INNER JOIN dbo.venues AS v ON c.venue_id = v.venue_id
-        WHERE c.is_active = 1
-          AND o.play_date >= ?
-        ORDER BY o.play_date ASC, o.start_time ASC
+                FROM dbo.courts AS c
+                WHERE c.venue_id = v.venue_id AND c.is_active = 1
+            ) AS active_courts
+        FROM dbo.venues AS v
+        WHERE v.city LIKE ?
+           OR v.address LIKE ?
+           OR v.venue_name LIKE ?
+        ORDER BY v.venue_name ASC
     ";
-    $stmt_plays = sqlsrv_query($conn, $sql_plays, [$today]);
-    if ($stmt_plays) {
-        while ($p_row = sqlsrv_fetch_array($stmt_plays, SQLSRV_FETCH_ASSOC)) {
-            $upcoming_plays[] = $p_row;
-        }
+    $stmt_venues = sqlsrv_query($conn, $sql_venues, [$like_term, $like_term, $like_term]);
+} else {
+    $sql_venues = "
+        SELECT TOP 6
+            v.venue_id,
+            v.venue_name,
+            v.address,
+            v.city,
+            v.venue_photo,
+            (
+                SELECT COUNT(*)
+                FROM dbo.courts AS c
+                WHERE c.venue_id = v.venue_id AND c.is_active = 1
+            ) AS active_courts
+        FROM dbo.venues AS v
+        ORDER BY v.date_created DESC, v.venue_id DESC
+    ";
+    $stmt_venues = sqlsrv_query($conn, $sql_venues);
+}
+
+if ($stmt_venues) {
+    while ($v_row = sqlsrv_fetch_array($stmt_venues, SQLSRV_FETCH_ASSOC)) {
+        $searched_venues[] = $v_row;
     }
+    sqlsrv_free_stmt($stmt_venues);
+}
+
+// Upcoming open plays
+$upcoming_plays = [];
+$today          = date('Y-m-d');
+$sql_plays      = "
+    SELECT TOP 3
+        o.play_id,
+        o.title,
+        o.skill_level_req,
+        o.play_date,
+        o.start_time,
+        o.end_time,
+        o.max_slots,
+        c.court_name,
+        v.venue_name,
+        v.city,
+        (
+            SELECT COUNT(*)
+            FROM dbo.open_play_roster AS r
+            WHERE r.play_id = o.play_id
+        ) AS booked_slots
+    FROM dbo.open_plays AS o
+    INNER JOIN dbo.courts AS c ON o.court_id = c.court_id
+    INNER JOIN dbo.venues AS v ON c.venue_id = v.venue_id
+    WHERE c.is_active = 1
+      AND o.play_date >= ?
+    ORDER BY o.play_date ASC, o.start_time ASC
+";
+$stmt_plays = sqlsrv_query($conn, $sql_plays, [$today]);
+if ($stmt_plays) {
+    while ($p_row = sqlsrv_fetch_array($stmt_plays, SQLSRV_FETCH_ASSOC)) {
+        $upcoming_plays[] = $p_row;
+    }
+    sqlsrv_free_stmt($stmt_plays);
 }
 ?>
 <!DOCTYPE html>
@@ -147,7 +147,7 @@ if (isset($conn) && $conn) {
 </head>
 <body>
 
-    <!-- Top Navigation Bar -->
+    <!-- Navbar -->
     <nav class="navbar navbar-expand-lg navbar-ralliq sticky-top py-3">
         <div class="container container-landing">
             <a class="navbar-brand d-flex align-items-center" href="index.php">
@@ -180,7 +180,7 @@ if (isset($conn) && $conn) {
         </div>
     </nav>
 
-    <!-- Centered Editorial Hero & Live Server Metrics -->
+    <!-- Hero -->
     <header class="py-5 bg-white baseline-x text-center">
         <div class="container container-landing py-2">
             <span class="badge rounded-pill badge-soft-orange px-3 py-2 mb-3">
@@ -205,7 +205,6 @@ if (isset($conn) && $conn) {
                 <?php endif; ?>
             </div>
 
-            <!-- Panoramic Court Banner -->
             <div class="mx-auto mb-4 overflow-hidden">
                 <img src="assets/RalliQ Background Splash 2.png"
                      onerror="this.src='assets/RalliQ Background Splash.png';"
@@ -213,7 +212,7 @@ if (isset($conn) && $conn) {
                      class="w-100 hero-panoramic">
             </div>
 
-            <!-- Live Server Table Metrics Strip -->
+            <!-- Metrics Strip -->
             <div class="row g-0 metrics-bar py-3 text-center text-md-start shadow-sm">
                 <div class="col-6 col-md-3 px-4 py-2 border-end">
                     <span class="h4 fw-bold d-block mb-0 brand-heading">
@@ -243,7 +242,7 @@ if (isset($conn) && $conn) {
         </div>
     </header>
 
-    <!-- Search Venues by Location Section -->
+    <!-- Venue Search -->
     <section id="venue-search" class="py-5 baseline-x">
         <div class="container container-landing py-2">
             <div class="text-center mb-4">
@@ -252,7 +251,6 @@ if (isset($conn) && $conn) {
                 <p class="text-stone mb-0">Enter a city, municipality, or street address across the Philippines to inspect available pickleball facilities.</p>
             </div>
 
-            <!-- Location Search Card -->
             <div class="card card-custom p-3 p-md-4 mb-4">
                 <form method="GET" action="index.php#venue-search" class="row g-2 align-items-center">
                     <div class="col-12 col-md-8">
@@ -287,7 +285,6 @@ if (isset($conn) && $conn) {
                 <?php endif; ?>
             </div>
 
-            <!-- Search Status Heading -->
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
                 <p class="small text-stone mb-0">
                     <?php if ($search_location !== ''): ?>
@@ -299,7 +296,6 @@ if (isset($conn) && $conn) {
                 </p>
             </div>
 
-            <!-- Venue Results Grid -->
             <?php if (count($searched_venues) > 0): ?>
                 <div class="row g-4">
                     <?php foreach ($searched_venues as $venue): ?>
@@ -367,7 +363,7 @@ if (isset($conn) && $conn) {
         </div>
     </section>
 
-    <!-- Numbered Core Platform Pillars (01 - 04) -->
+    <!-- Platform Pillars -->
     <section id="features" class="py-5 bg-white baseline-x">
         <div class="container container-landing py-2">
             <div class="text-center mb-5">
@@ -420,7 +416,7 @@ if (isset($conn) && $conn) {
         </div>
     </section>
 
-    <!-- Live Upcoming Open Play Sessions -->
+    <!-- Open Plays -->
     <section id="open-plays" class="py-5 baseline-x">
         <div class="container container-landing py-2">
             <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
@@ -439,9 +435,9 @@ if (isset($conn) && $conn) {
                 <div class="row g-4">
                     <?php foreach ($upcoming_plays as $play): ?>
                         <?php
-                            $booked = (int)$play['booked_slots'];
-                            $max    = (int)$play['max_slots'];
-                            $left   = max(0, $max - $booked);
+                            $booked    = (int)$play['booked_slots'];
+                            $max       = (int)$play['max_slots'];
+                            $left      = max(0, $max - $booked);
                             $play_link = ($is_logged_in && $user_role === 'Player')
                                 ? 'PlayerDashboard/open_play_details.php?play_id=' . (int)$play['play_id']
                                 : 'login.php';
@@ -488,7 +484,7 @@ if (isset($conn) && $conn) {
         </div>
     </section>
 
-    <!-- 50/50 Split Storytelling: Players vs. Facility Managers -->
+    <!-- Roles -->
     <section id="roles" class="py-5 bg-white baseline-x">
         <div class="container container-landing py-2">
             <div class="text-center mb-4">
@@ -498,7 +494,6 @@ if (isset($conn) && $conn) {
             </div>
 
             <div class="row g-0 rounded-4 border shadow-sm overflow-hidden bg-white">
-                <!-- Left Split: Players -->
                 <div class="col-12 col-lg-6 px-4 px-md-5 py-5 boundary-y bg-warm-alabaster">
                     <span class="badge rounded-pill badge-soft-orange px-3 py-1 mb-3">FOR PLAYERS</span>
                     <h3 class="h4 fw-bold mb-3">Step Onto the Baseline.</h3>
@@ -514,7 +509,6 @@ if (isset($conn) && $conn) {
                     <a href="signup.php" class="btn btn-primary btn-sm px-4">Register as a Player</a>
                 </div>
 
-                <!-- Right Split: Facility Managers -->
                 <div class="col-12 col-lg-6 px-4 px-md-5 py-5 bg-white">
                     <span class="badge rounded-pill badge-slate px-3 py-1 mb-3">FOR FACILITY MANAGERS</span>
                     <h3 class="h4 fw-bold mb-3">Run Operations with Grid Control.</h3>
@@ -533,7 +527,7 @@ if (isset($conn) && $conn) {
         </div>
     </section>
 
-    <!-- FAQ Section (Cancellation Rules & Platform Policies) -->
+    <!-- FAQ -->
     <section id="faq" class="py-5 baseline-x">
         <div class="container container-faq py-2">
             <div class="text-center mb-4">
@@ -543,7 +537,6 @@ if (isset($conn) && $conn) {
             </div>
 
             <div class="accordion" id="ralliqFaqAccordion">
-                <!-- FAQ 1: Private Rental Cancellation -->
                 <div class="accordion-item card-custom mb-3 overflow-hidden border">
                     <h3 class="accordion-header" id="faqHeadingOne">
                         <button class="accordion-button fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqCollapseOne" aria-expanded="true" aria-controls="faqCollapseOne">
@@ -557,7 +550,6 @@ if (isset($conn) && $conn) {
                     </div>
                 </div>
 
-                <!-- FAQ 2: Leaving an Open Play Session -->
                 <div class="accordion-item card-custom mb-3 overflow-hidden border">
                     <h3 class="accordion-header" id="faqHeadingTwo">
                         <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqCollapseTwo" aria-expanded="false" aria-controls="faqCollapseTwo">
@@ -571,7 +563,6 @@ if (isset($conn) && $conn) {
                     </div>
                 </div>
 
-                <!-- FAQ 3: Manager-Cancelled Sessions -->
                 <div class="accordion-item card-custom mb-3 overflow-hidden border">
                     <h3 class="accordion-header" id="faqHeadingThree">
                         <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqCollapseThree" aria-expanded="false" aria-controls="faqCollapseThree">
@@ -585,7 +576,6 @@ if (isset($conn) && $conn) {
                     </div>
                 </div>
 
-                <!-- FAQ 4: Bringing Guests -->
                 <div class="accordion-item card-custom mb-3 overflow-hidden border">
                     <h3 class="accordion-header" id="faqHeadingFour">
                         <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqCollapseFour" aria-expanded="false" aria-controls="faqCollapseFour">
@@ -599,7 +589,6 @@ if (isset($conn) && $conn) {
                     </div>
                 </div>
 
-                <!-- FAQ 5: Double-Booking Prevention -->
                 <div class="accordion-item card-custom overflow-hidden border">
                     <h3 class="accordion-header" id="faqHeadingFive">
                         <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqCollapseFive" aria-expanded="false" aria-controls="faqCollapseFive">
