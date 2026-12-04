@@ -1,12 +1,13 @@
 <?php
-$active_page    = $active_page ?? '';
-$display_avatar = !empty($display_avatar) ? $display_avatar : 'default_avatar.png';
+$active_page    =$active_page ?? '';
+$display_avatar = !empty($display_avatar) ?$display_avatar : 'default_avatar.png';
 ?>
+<!-- Player Navbar -->
 <nav class="navbar navbar-expand-lg navbar-ralliq sticky-top py-3">
     <div class="container">
         <a class="navbar-brand d-flex align-items-center gap-2" href="player_dashboard.php">
             <img src="../assets/RalliQ Main Logo.png" alt="RALLIQ Logo" height="30">
-            <span class="badge rounded-pill badge-soft-orange px-2 py-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">PLAYER</span>
+            <span class="badge rounded-pill badge-soft-orange px-2 py-1 portal-badge">PLAYER</span>
         </a>
 
         <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#playerNavbar" aria-controls="playerNavbar" aria-expanded="false" aria-label="Toggle navigation">
