@@ -1,4 +1,5 @@
 <?php
+// Auth & DB
 session_start();
 
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'Player') {
@@ -15,16 +16,13 @@ $now_time        = date("H:i:s");
 $formatted_today = date("l, F j, Y");
 $active_page     = 'dashboard';
 
-// Fetch player profile info for the header and navbar
-$sql_profile = "SELECT avatar_url, skill_level, city FROM users WHERE user_id = ?";
-$stmt_profile = sqlsrv_query($conn, $sql_profile, [$user_id]);
-
+// Fetch player profile
 $display_avatar = "default_avatar.png";
 $skill_level    = "Unrated";
 $player_city    = "";
 
-if ($stmt_profile && sqlsrv_has_rows($stmt_profile)) {
-    $profile = sqlsrv_fetch_array($stmt_profile, SQLSRV_FETCH_ASSOC);
+$stmt_profile = sqlsrv_query($conn, "SELECT avatar_url, skill_level, city FROM dbo.users WHERE user_id = ?", [$user_id]);
+if ($stmt_profile && ($profile = sqlsrv_fetch_array($stmt_profile, SQLSRV_FETCH_ASSOC))) {
     if (!empty($profile['avatar_url'])) {
         $display_avatar = $profile['avatar_url'];
     }
@@ -35,51 +33,56 @@ if ($stmt_profile && sqlsrv_has_rows($stmt_profile)) {
         $player_city = $profile['city'];
     }
 }
+if ($stmt_profile) {
+    sqlsrv_free_stmt($stmt_profile);
+}
 
-// Fetch confirmed upcoming private court rentals
+// Fetch upcoming private rentals
 $sql_rentals = "
     SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_amount,
            c.court_name, c.court_type, v.venue_name, v.address
-    FROM bookings AS b
-    INNER JOIN courts AS c ON b.court_id = c.court_id
-    INNER JOIN venues AS v ON c.venue_id = v.venue_id
+    FROM dbo.bookings AS b
+    INNER JOIN dbo.courts AS c ON b.court_id = c.court_id
+    INNER JOIN dbo.venues AS v ON c.venue_id = v.venue_id
     WHERE b.user_id = ?
       AND b.booking_type = 'Private_Rental'
       AND b.status = 'Confirmed'
       AND (b.booking_date > ? OR (b.booking_date = ? AND b.end_time > ?))
     ORDER BY b.booking_date ASC, b.start_time ASC
 ";
-$stmt_rentals = sqlsrv_query($conn, $sql_rentals, [$user_id, $today, $today, $now_time]);
-
+$stmt_rentals     = sqlsrv_query($conn, $sql_rentals, [$user_id, $today, $today, $now_time]);
 $upcoming_rentals = [];
-if ($stmt_rentals && sqlsrv_has_rows($stmt_rentals)) {
+
+if ($stmt_rentals) {
     while ($row = sqlsrv_fetch_array($stmt_rentals, SQLSRV_FETCH_ASSOC)) {
         $upcoming_rentals[] = $row;
     }
+    sqlsrv_free_stmt($stmt_rentals);
 }
 
-// Fetch upcoming Open Play sessions joined by the player (grouped per session so guest slots don't duplicate cards)
+// Fetch upcoming open plays
 $sql_open_plays = "
     SELECT o.play_id, o.title, o.play_date, o.start_time, o.end_time, o.skill_level_req,
            c.court_name, v.venue_name, COUNT(r.roster_id) AS reserved_spots
-    FROM open_play_roster AS r
-    INNER JOIN bookings AS rb ON r.booking_id = rb.booking_id
-    INNER JOIN open_plays AS o ON r.play_id = o.play_id
-    INNER JOIN courts AS c ON o.court_id = c.court_id
-    INNER JOIN venues AS v ON c.venue_id = v.venue_id
+    FROM dbo.open_play_roster AS r
+    INNER JOIN dbo.bookings AS rb ON r.booking_id = rb.booking_id
+    INNER JOIN dbo.open_plays AS o ON r.play_id = o.play_id
+    INNER JOIN dbo.courts AS c ON o.court_id = c.court_id
+    INNER JOIN dbo.venues AS v ON c.venue_id = v.venue_id
     WHERE r.user_id = ?
       AND rb.status = 'Confirmed'
       AND (o.play_date > ? OR (o.play_date = ? AND o.end_time > ?))
-    GROUP BY o.play_id, o.title, o.play_date, o.start_time, o.end_time, o.skill_requirement, c.court_name, v.venue_name
+    GROUP BY o.play_id, o.title, o.play_date, o.start_time, o.end_time, o.skill_level_req, c.court_name, v.venue_name
     ORDER BY o.play_date ASC, o.start_time ASC
 ";
-$stmt_plays = sqlsrv_query($conn, $sql_open_plays, [$user_id, $today, $today, $now_time]);
-
+$stmt_plays     = sqlsrv_query($conn, $sql_open_plays, [$user_id, $today, $today, $now_time]);
 $upcoming_plays = [];
-if ($stmt_plays && sqlsrv_has_rows($stmt_plays)) {
+
+if ($stmt_plays) {
     while ($row = sqlsrv_fetch_array($stmt_plays, SQLSRV_FETCH_ASSOC)) {
         $upcoming_plays[] = $row;
     }
+    sqlsrv_free_stmt($stmt_plays);
 }
 ?>
 <!DOCTYPE html>
@@ -90,13 +93,13 @@ if ($stmt_plays && sqlsrv_has_rows($stmt_plays)) {
     <title>Player Dashboard - RALLIQ</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
-    <link rel="stylesheet" href="../ralliq-theme.css?v=4">
+    <link rel="stylesheet" href="../ralliq-theme.css?v=5">
 </head>
 <body>
 
-    <?php require_once '../includes/player_nav.php'; ?>
+    <?php include '../includes/player_nav.php'; ?>
 
-    <!-- Player Welcome Header -->
+    <!-- Page Header -->
     <header class="page-header-strip">
         <div class="container">
             <div class="row align-items-center gy-3">
@@ -127,7 +130,7 @@ if ($stmt_plays && sqlsrv_has_rows($stmt_plays)) {
 
     <main class="container pb-5">
 
-        <!-- Quick Summary Row -->
+        <!-- Summary Metrics -->
         <section class="row g-4 mb-5">
             <div class="col-12 col-md-4">
                 <div class="card card-custom h-100 p-4">
@@ -184,7 +187,7 @@ if ($stmt_plays && sqlsrv_has_rows($stmt_plays)) {
             </div>
         </section>
 
-        <!-- View 1: Upcoming Private Court Rentals -->
+        <!-- Upcoming Private Rentals -->
         <section class="mb-5">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
@@ -214,7 +217,7 @@ if ($stmt_plays && sqlsrv_has_rows($stmt_plays)) {
                                     <?php echo htmlspecialchars($r_start . ' - ' . $r_end); ?> &bull; <?php echo htmlspecialchars($rental['court_type']); ?>
                                 </p>
                                 <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center">
-                                    <span class="small text-stone text-truncate me-2"><?php echo htmlspecialchars($rental['venue_address']); ?></span>
+                                    <span class="small text-stone text-truncate me-2"><?php echo htmlspecialchars($rental['address']); ?></span>
                                     <span class="badge bg-success bg-opacity-10 text-success rounded-pill">Confirmed</span>
                                 </div>
                             </div>
@@ -233,7 +236,7 @@ if ($stmt_plays && sqlsrv_has_rows($stmt_plays)) {
             <?php endif; ?>
         </section>
 
-        <!-- View 2: Upcoming Joined Open Plays -->
+        <!-- Upcoming Open Plays -->
         <section>
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
@@ -260,9 +263,9 @@ if ($stmt_plays && sqlsrv_has_rows($stmt_plays)) {
                             <tbody>
                                 <?php foreach ($upcoming_plays as $play): ?>
                                     <?php
-                                        $p_date  = $play['play_date']->format('M j, Y');
-                                        $p_time  = $play['start_time']->format('g:i A') . ' - ' . $play['end_time']->format('g:i A');
-                                        $spots   = (int)$play['reserved_spots'];
+                                        $p_date = $play['play_date']->format('M j, Y');
+                                        $p_time = $play['start_time']->format('g:i A') . ' - ' . $play['end_time']->format('g:i A');
+                                        $spots  = (int)$play['reserved_spots'];
                                     ?>
                                     <tr>
                                         <td>
@@ -280,7 +283,7 @@ if ($stmt_plays && sqlsrv_has_rows($stmt_plays)) {
                                             <div class="small text-stone"><?php echo htmlspecialchars($p_time); ?></div>
                                         </td>
                                         <td>
-                                            <span class="badge rounded-pill badge-slate px-3 py-1"><?php echo htmlspecialchars($play['skill_requirement']); ?></span>
+                                            <span class="badge rounded-pill badge-slate px-3 py-1"><?php echo htmlspecialchars($play['skill_level_req']); ?></span>
                                         </td>
                                         <td>
                                             <span class="badge rounded-pill badge-soft-orange px-3 py-1">

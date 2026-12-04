@@ -1,4 +1,5 @@
 <?php
+// Auth & DB
 session_start();
 
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'Player') {
@@ -18,7 +19,7 @@ $play_id  = (int)$_POST['play_id'];
 $today    = date("Y-m-d");
 $now_time = date("H:i:s");
 
-// Verify the session exists, has not started yet, and the player has slots reserved
+// Verify active registration
 $sql_check = "
     SELECT o.play_id
     FROM dbo.open_plays AS o
@@ -39,16 +40,14 @@ if (!$can_leave) {
     exit();
 }
 
-// Begin transaction with zero open cursors on $conn
+// Release roster slots & cancel booking
 if (sqlsrv_begin_transaction($conn) === false) {
     header("Location: open_play_details.php?play_id=" . $play_id . "&error=leave_failed");
     exit();
 }
 
-// Step A: Delete the player's primary and guest rows from open_play_roster
 $stmt_delete = sqlsrv_query($conn, "DELETE FROM dbo.open_play_roster WHERE play_id = ? AND user_id = ?", [$play_id, $user_id]);
 
-// Step B: Mark their confirmed Open_Play booking record(s) as Cancelled
 $sql_cancel_booking = "
     UPDATE dbo.bookings
     SET status = 'Cancelled'
@@ -65,14 +64,14 @@ if ($stmt_delete !== false && $stmt_update !== false) {
     sqlsrv_commit($conn);
     header("Location: open_play_details.php?play_id=" . $play_id . "&status=left_session");
     exit();
-} else {
-    if ($stmt_delete !== false) {
-        sqlsrv_free_stmt($stmt_delete);
-    }
-    if ($stmt_update !== false) {
-        sqlsrv_free_stmt($stmt_update);
-    }
-    sqlsrv_rollback($conn);
-    header("Location: open_play_details.php?play_id=" . $play_id . "&error=leave_failed");
-    exit();
 }
+
+if ($stmt_delete !== false) {
+    sqlsrv_free_stmt($stmt_delete);
+}
+if ($stmt_update !== false) {
+    sqlsrv_free_stmt($stmt_update);
+}
+sqlsrv_rollback($conn);
+header("Location: open_play_details.php?play_id=" . $play_id . "&error=leave_failed");
+exit();

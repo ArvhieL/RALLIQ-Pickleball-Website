@@ -1,4 +1,5 @@
 <?php
+// Auth & DB
 session_start();
 
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'Player') {
@@ -11,11 +12,10 @@ require_once '../includes/db.php';
 $user_id     = (int)$_SESSION['user_id'];
 $active_page = 'discover';
 
-// Fetch player avatar for navbar
+// Fetch player avatar
 $display_avatar = "default_avatar.png";
-$stmt_prof = sqlsrv_query($conn, "SELECT avatar_url FROM dbo.users WHERE user_id = ?", [$user_id]);
-if ($stmt_prof && sqlsrv_has_rows($stmt_prof)) {
-    $prof = sqlsrv_fetch_array($stmt_prof, SQLSRV_FETCH_ASSOC);
+$stmt_prof      = sqlsrv_query($conn, "SELECT avatar_url FROM dbo.users WHERE user_id = ?", [$user_id]);
+if ($stmt_prof && ($prof = sqlsrv_fetch_array($stmt_prof, SQLSRV_FETCH_ASSOC))) {
     if (!empty($prof['avatar_url'])) {
         $display_avatar = $prof['avatar_url'];
     }
@@ -24,14 +24,14 @@ if ($stmt_prof) {
     sqlsrv_free_stmt($stmt_prof);
 }
 
-// Read GET filter inputs
-$search_q     = trim($_GET['q'] ?? '');
-$filter_city  = trim($_GET['city'] ?? '');
-$filter_type  = trim($_GET['court_type'] ?? '');
-$filter_surf  = trim($_GET['surface_type'] ?? '');
+// Filter inputs
+$search_q    = trim($_GET['q'] ?? '');
+$filter_city = trim($_GET['city'] ?? '');
+$filter_type = trim($_GET['court_type'] ?? '');
+$filter_surf = trim($_GET['surface_type'] ?? '');
 
-// Fetch distinct cities for filter dropdown
-$cities = [];
+// Fetch cities
+$cities     = [];
 $res_cities = sqlsrv_query($conn, "SELECT DISTINCT city FROM dbo.venues WHERE city IS NOT NULL AND city <> '' ORDER BY city ASC");
 if ($res_cities) {
     while ($c_row = sqlsrv_fetch_array($res_cities, SQLSRV_FETCH_ASSOC)) {
@@ -40,7 +40,7 @@ if ($res_cities) {
     sqlsrv_free_stmt($res_cities);
 }
 
-// Fetch active courts with venue info and cover photo
+// Fetch active courts
 $sql_courts = "
     SELECT
         c.court_id,
@@ -65,28 +65,28 @@ $params = [];
 
 if ($search_q !== '') {
     $sql_courts .= " AND (c.court_name LIKE ? OR v.venue_name LIKE ? OR v.address LIKE ?)";
-    $like = '%' . $search_q . '%';
+    $like     = '%' . $search_q . '%';
     $params[] = $like;
     $params[] = $like;
     $params[] = $like;
 }
 if ($filter_city !== '') {
     $sql_courts .= " AND v.city = ?";
-    $params[] = $filter_city;
+    $params[]    = $filter_city;
 }
 if ($filter_type !== '') {
     $sql_courts .= " AND c.court_type = ?";
-    $params[] = $filter_type;
+    $params[]    = $filter_type;
 }
 if ($filter_surf !== '') {
     $sql_courts .= " AND c.surface_type = ?";
-    $params[] = $filter_surf;
+    $params[]    = $filter_surf;
 }
 
 $sql_courts .= " ORDER BY v.venue_name ASC, c.court_name ASC";
 
 $stmt_courts = sqlsrv_query($conn, $sql_courts, $params);
-$courts = [];
+$courts      = [];
 if ($stmt_courts) {
     while ($row = sqlsrv_fetch_array($stmt_courts, SQLSRV_FETCH_ASSOC)) {
         $courts[] = $row;
@@ -102,12 +102,13 @@ if ($stmt_courts) {
     <title>Discover Courts - RALLIQ</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
-    <link rel="stylesheet" href="../ralliq-theme.css?v=4">
+    <link rel="stylesheet" href="../ralliq-theme.css?v=5">
 </head>
 <body>
 
-    <?php require_once '../includes/player_nav.php'; ?>
+    <?php include '../includes/player_nav.php'; ?>
 
+    <!-- Page Header -->
     <header class="page-header-strip">
         <div class="container">
             <div class="row align-items-center gy-2">
@@ -177,13 +178,9 @@ if ($stmt_courts) {
                 </div>
 
                 <div class="col-12 col-md-3 d-flex align-items-center gap-2">
-                    <button type="submit" class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center">
-                        Filter
-                    </button>
+                    <button type="submit" class="btn btn-primary w-100">Filter</button>
                     <?php if ($search_q !== '' || $filter_city !== '' || $filter_type !== '' || $filter_surf !== ''): ?>
-                        <a href="discover.php" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold d-inline-flex align-items-center justify-content-center flex-shrink-0" style="padding-top: 0.65rem; padding-bottom: 0.65rem;" title="Reset filters">
-                            Reset
-                        </a>
+                        <a href="discover.php" class="btn btn-outline-secondary rounded-pill px-3 fw-semibold flex-shrink-0">Reset</a>
                     <?php endif; ?>
                 </div>
             </form>
@@ -197,7 +194,7 @@ if ($stmt_courts) {
                         $img_src = !empty($court['picture_url'])
                             ? '../court_images/' . $court['picture_url']
                             : '../assets/default_court.png';
-                        $hourly_rate = ($court['court_type'] === 'Indoor') ? 500 : 350;
+                        $hourly_rate   = ($court['court_type'] === 'Indoor') ? 500 : 350;
                         $location_line = $court['address'] . (!empty($court['city']) ? ', ' . $court['city'] : '');
                     ?>
                     <div class="col-12 col-md-6 col-lg-4">

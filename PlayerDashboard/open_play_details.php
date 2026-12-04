@@ -1,4 +1,5 @@
 <?php
+// Auth & DB
 session_start();
 
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'Player') {
@@ -13,23 +14,26 @@ $active_page = 'open_plays';
 $today       = date("Y-m-d");
 $now_time    = date("H:i:s");
 
-// Fetch player avatar for navbar
+// Fetch player avatar
 $display_avatar = "default_avatar.png";
-$stmt_prof = sqlsrv_query($conn, "SELECT avatar_url FROM dbo.users WHERE user_id = ?", [$user_id]);
-if ($stmt_prof && sqlsrv_has_rows($stmt_prof)) {
-    $prof = sqlsrv_fetch_array($stmt_prof, SQLSRV_FETCH_ASSOC);
+$stmt_prof      = sqlsrv_query($conn, "SELECT avatar_url FROM dbo.users WHERE user_id = ?", [$user_id]);
+if ($stmt_prof && ($prof = sqlsrv_fetch_array($stmt_prof, SQLSRV_FETCH_ASSOC))) {
     if (!empty($prof['avatar_url'])) {
         $display_avatar = $prof['avatar_url'];
     }
 }
+if ($stmt_prof) {
+    sqlsrv_free_stmt($stmt_prof);
+}
 
+// Validate session
 $play_id = (int)($_GET['play_id'] ?? 0);
 if ($play_id <= 0) {
     header("Location: open_plays.php");
     exit();
 }
 
-// Fetch Open Play session + court + venue metadata
+// Fetch session metadata
 $sql_play = "
     SELECT
         o.play_id,
@@ -59,13 +63,16 @@ $sql_play = "
     WHERE o.play_id = ?
 ";
 $stmt_play = sqlsrv_query($conn, $sql_play, [$play_id]);
-if (!$stmt_play || !sqlsrv_has_rows($stmt_play)) {
+if (!$stmt_play || !($play = sqlsrv_fetch_array($stmt_play, SQLSRV_FETCH_ASSOC))) {
+    if ($stmt_play) {
+        sqlsrv_free_stmt($stmt_play);
+    }
     header("Location: open_plays.php");
     exit();
 }
-$play = sqlsrv_fetch_array($stmt_play, SQLSRV_FETCH_ASSOC);
+sqlsrv_free_stmt($stmt_play);
 
-// Fetch confirmed roster entries (primary players + guests)
+// Fetch confirmed roster
 $sql_roster = "
     SELECT
         r.roster_id,
@@ -94,6 +101,7 @@ if ($stmt_roster) {
             $my_slots++;
         }
     }
+    sqlsrv_free_stmt($stmt_roster);
 }
 
 $booked_slots    = count($roster_list);
@@ -120,12 +128,13 @@ unset($_SESSION['open_play_error']);
     <title><?php echo htmlspecialchars($play['title']); ?> - Open Play | RALLIQ</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
-    <link rel="stylesheet" href="../ralliq-theme.css?v=4">
+    <link rel="stylesheet" href="../ralliq-theme.css?v=5">
 </head>
 <body>
 
-    <?php require_once '../includes/player_nav.php'; ?>
+    <?php include '../includes/player_nav.php'; ?>
 
+    <!-- Page Header -->
     <header class="page-header-strip">
         <div class="container">
             <a href="open_plays.php" class="small fw-semibold text-orange text-decoration-none d-inline-block mb-2">&larr; Back to Open Plays</a>
@@ -149,7 +158,7 @@ unset($_SESSION['open_play_error']);
 
     <main class="container pb-5">
 
-        <!-- Status & Error Alert Banners -->
+        <!-- Status & Error Banners -->
         <?php if (isset($_GET['status']) && $_GET['status'] === 'joined'): ?>
             <div class="alert alert-success rounded-4 border-0 shadow-sm mb-4" role="alert">
                 <strong>You're on the roster!</strong> Your Open Play slot(s) have been confirmed.
@@ -170,7 +179,7 @@ unset($_SESSION['open_play_error']);
 
         <div class="row g-4">
 
-            <!-- Left Column: Session Details & Confirmed Roster -->
+            <!-- Session Details & Confirmed Roster -->
             <div class="col-12 col-lg-7">
                 <div class="card card-custom overflow-hidden mb-4">
                     <img src="<?php echo htmlspecialchars($court_img); ?>"
@@ -199,7 +208,7 @@ unset($_SESSION['open_play_error']);
                     </div>
                 </div>
 
-                <!-- Confirmed Player Roster -->
+                <!-- Confirmed Roster -->
                 <div class="card card-custom p-4">
                     <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
                         <div>
@@ -256,7 +265,7 @@ unset($_SESSION['open_play_error']);
                 </div>
             </div>
 
-            <!-- Right Column: Join Form & Leave Session Controls -->
+            <!-- Join & Leave Controls -->
             <div class="col-12 col-lg-5">
                 <div class="card card-custom p-4">
                     <h2 class="h5 fw-bold mb-1">Session Registration</h2>
@@ -284,10 +293,10 @@ unset($_SESSION['open_play_error']);
                                 </select>
                             </div>
 
-                            <!-- Dynamic Guest Name Inputs -->
+                            <!-- Dynamic Guest Inputs -->
                             <div id="guestFieldsContainer" class="mb-3"></div>
 
-                            <!-- Fee Breakdown -->
+                            <!-- Fee Summary -->
                             <div class="p-3 rounded-4 mb-4" style="background-color: var(--color-bg); border: 1px solid var(--color-border);">
                                 <div class="d-flex justify-content-between small mb-1">
                                     <span class="text-stone">Entry Fee</span>
@@ -310,7 +319,7 @@ unset($_SESSION['open_play_error']);
                         </div>
                     <?php endif; ?>
 
-                    <!-- Active Registration & Leave Session Box (Wired to PlayerDashboard/leave_session.php) -->
+                    <!-- Active Registration & Leave Control -->
                     <?php if ($my_slots > 0): ?>
                         <div class="p-3 rounded-4 mt-4" style="background-color: var(--color-bg); border: 1px solid var(--color-border);">
                             <div class="d-flex align-items-center justify-content-between mb-2">
@@ -339,26 +348,26 @@ unset($_SESSION['open_play_error']);
     </main>
 
     <script>
-        const feePerSlot = <?php echo json_encode($fee_per_slot); ?>;
-        const slotSelect = document.getElementById('slot_count');
+        const feePerSlot     = <?php echo json_encode($fee_per_slot); ?>;
+        const slotSelect     = document.getElementById('slot_count');
         const guestContainer = document.getElementById('guestFieldsContainer');
         const slotCountLabel = document.getElementById('slotCountLabel');
-        const totalFeeLabel = document.getElementById('totalFeeLabel');
+        const totalFeeLabel  = document.getElementById('totalFeeLabel');
 
         if (slotSelect) {
             slotSelect.addEventListener('change', function () {
-                const count = parseInt(this.value, 10) || 1;
+                const count                = parseInt(this.value, 10) || 1;
                 slotCountLabel.textContent = count;
-                const total = count * feePerSlot;
-                totalFeeLabel.textContent = '₱' + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const total                = count * feePerSlot;
+                totalFeeLabel.textContent  = '₱' + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
                 guestContainer.innerHTML = '';
                 for (let i = 1; i < count; i++) {
-                    const div = document.createElement('div');
+                    const div     = document.createElement('div');
                     div.className = 'mb-2';
                     div.innerHTML = `
                         <label class="form-label-custom small">Guest #${i} Name (Optional)</label>
-                        <input type="text" name="guest_names[]" maxlength="100" class="form-control form-control-custom" placeholder="e.g., Alex Reyes">
+                        <input type="text" name="guest_names[]" maxlength="50" class="form-control form-control-custom" placeholder="e.g., Alex Reyes">
                     `;
                     guestContainer.appendChild(div);
                 }
