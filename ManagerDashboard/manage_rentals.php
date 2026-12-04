@@ -8,15 +8,15 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'Manager') {
 }
 
 date_default_timezone_set('Asia/Manila');
-$today = date("Y-m-d");
+$today    = date("Y-m-d");
 $now_time = date("H:i:s");
 
 // 2. Connect to SQL Server
-$serverName = "LAPTOP-QIJJ9RAT\\SQLEXPRESS";
+$serverName        = "LAPTOP-QIJJ9RAT\\SQLEXPRESS";
 $connectionOptions = [
     "Database" => "FinalProject",
-    "Uid" => "",
-    "PWD" => ""
+    "Uid"      => "",
+    "PWD"      => ""
 ];
 
 $conn = sqlsrv_connect($serverName, $connectionOptions);
@@ -24,18 +24,19 @@ if ($conn === false) {
     die(print_r(sqlsrv_errors(), true));
 }
 
-$user_id = (int)$_SESSION['user_id'];
-$first_name = $_SESSION['first_name'] ?? 'Manager';
+$user_id     = (int)$_SESSION['user_id'];
+$first_name  = $_SESSION['first_name'] ?? 'Manager';
+$active_page = 'rentals';
 
 // 3. Fetch Manager Profile (Avatar & City)
-$sql_profile = "SELECT avatar_url, city FROM users WHERE user_id = ?";
-$res_profile = sqlsrv_query($conn, $sql_profile, [$user_id]);
-$avatar = "";
+$sql_profile  = "SELECT avatar_url, city FROM users WHERE user_id = ?";
+$res_profile  = sqlsrv_query($conn, $sql_profile, [$user_id]);
+$avatar       = "";
 $manager_city = "Facility HQ";
 
 if ($res_profile && sqlsrv_has_rows($res_profile)) {
     $profile = sqlsrv_fetch_array($res_profile, SQLSRV_FETCH_ASSOC);
-    $avatar = $profile['avatar_url'];
+    $avatar  = $profile['avatar_url'];
     if (!empty($profile['city'])) {
         $manager_city = $profile['city'];
     }
@@ -57,7 +58,7 @@ if ($filter_date !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $filter_date)) {
 
 // Feedback Alerts (Supports Post/Redirect/Get without colliding with ?status= filter)
 $success_msg = "";
-$error_msg = "";
+$error_msg   = "";
 
 if (isset($_GET['alert'])) {
     if ($_GET['alert'] === 'completed') {
@@ -125,7 +126,7 @@ $sql_courts = "
     WHERE v.manager_id = ?
     ORDER BY v.venue_name ASC, c.court_name ASC
 ";
-$res_courts = sqlsrv_query($conn, $sql_courts, [$user_id]);
+$res_courts     = sqlsrv_query($conn, $sql_courts, [$user_id]);
 $manager_courts = [];
 if ($res_courts && sqlsrv_has_rows($res_courts)) {
     while ($c_row = sqlsrv_fetch_array($res_courts, SQLSRV_FETCH_ASSOC)) {
@@ -153,7 +154,7 @@ $today_count     = 0;
 $total_revenue   = 0.00;
 
 if ($res_metrics && sqlsrv_has_rows($res_metrics)) {
-    $m_row = sqlsrv_fetch_array($res_metrics, SQLSRV_FETCH_ASSOC);
+    $m_row           = sqlsrv_fetch_array($res_metrics, SQLSRV_FETCH_ASSOC);
     $confirmed_count = (int)($m_row['confirmed_count'] ?? 0);
     $today_count     = (int)($m_row['today_count'] ?? 0);
     $total_revenue   = (float)($m_row['total_revenue'] ?? 0.00);
@@ -175,28 +176,28 @@ $sql_rentals = "
 $query_params = [$user_id];
 
 if ($filter_court_id > 0) {
-    $sql_rentals .= " AND b.court_id = ?";
+    $sql_rentals   .= " AND b.court_id = ?";
     $query_params[] = $filter_court_id;
 }
 if ($filter_date !== '') {
-    $sql_rentals .= " AND b.booking_date = ?";
+    $sql_rentals   .= " AND b.booking_date = ?";
     $query_params[] = $filter_date;
 }
 if ($filter_status !== 'ALL') {
-    $sql_rentals .= " AND b.status = ?";
+    $sql_rentals   .= " AND b.status = ?";
     $query_params[] = $filter_status;
 }
 
 $sql_rentals .= " ORDER BY b.booking_date DESC, b.start_time ASC";
 
-$res_rentals = sqlsrv_query($conn, $sql_rentals, $query_params);
+$res_rentals  = sqlsrv_query($conn, $sql_rentals, $query_params);
 $rentals_list = [];
 if ($res_rentals && sqlsrv_has_rows($res_rentals)) {
     while ($row = sqlsrv_fetch_array($res_rentals, SQLSRV_FETCH_ASSOC)) {
         $rentals_list[] = $row;
     }
 }
-$rentals_count = count($rentals_list);
+$rentals_count      = count($rentals_list);
 $has_active_filters = ($filter_court_id > 0 || $filter_date !== '' || $filter_status !== 'ALL');
 ?>
 <!DOCTYPE html>
@@ -210,51 +211,11 @@ $has_active_filters = ($filter_court_id > 0 || $filter_date !== '' || $filter_st
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
 
     <!-- RALLIQ Orange & Slate Theme -->
-    <link rel="stylesheet" href="../ralliq-theme.css?v=4">
+    <link rel="stylesheet" href="../ralliq-theme.css?v=5">
 </head>
 <body>
 
-    <!-- Top Navigation Bar -->
-    <nav class="navbar navbar-expand-lg navbar-ralliq sticky-top py-3">
-        <div class="container">
-            <a class="navbar-brand d-flex align-items-center gap-2" href="manager_dashboard.php">
-                <img src="../assets/RalliQ Main Logo.png?v=2" alt="RALLIQ Logo" height="30">
-                <span class="badge rounded-pill badge-slate px-2 py-1">ADMIN</span>
-            </a>
-
-            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#managerNavbar" aria-controls="managerNavbar" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-
-            <div class="collapse navbar-collapse" id="managerNavbar">
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-4 gap-lg-3">
-                    <li class="nav-item">
-                        <a class="nav-link" href="manager_dashboard.php">Dashboard</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="manage_courts.php">Court Management</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="facility_scheduling.php">Facility Scheduling</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link active" aria-current="page" href="manage_rentals.php">Private Rentals</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="manage_open_plays.php">Open Plays</a>
-                    </li>
-                </ul>
-
-                <div class="d-flex align-items-center gap-3">
-                    <a href="edit_profile.php" class="d-flex align-items-center text-decoration-none gap-2">
-                        <img src="../avatars/<?php echo htmlspecialchars($display_avatar); ?>" onerror="this.src='../avatars/default_avatar.png';" alt="Manager Avatar" class="nav-avatar">
-                        <span class="fw-semibold small text-dark">My Profile</span>
-                    </a>
-                    <a href="../logout.php" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">Logout</a>
-                </div>
-            </div>
-        </div>
-    </nav>
+    <?php include '../includes/manager_nav.php'; ?>
 
     <!-- Clean White Page Header Strip -->
     <header class="page-header-strip">

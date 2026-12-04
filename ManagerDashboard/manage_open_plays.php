@@ -8,18 +8,18 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'Manager') {
 }
 
 date_default_timezone_set('Asia/Manila');
-$today = date("Y-m-d");
-$now_time = date("H:i:s");
+$today        = date("Y-m-d");
+$now_time     = date("H:i:s");
 $now_datetime = date("Y-m-d H:i:s");
 
 if (file_exists(__DIR__ . '/../includes/db.php')) {
     require_once __DIR__ . '/../includes/db.php';
 } else {
-    $serverName = "LAPTOP-QIJJ9RAT\\SQLEXPRESS";
+    $serverName        = "LAPTOP-QIJJ9RAT\\SQLEXPRESS";
     $connectionOptions = [
         "Database" => "FinalProject",
-        "Uid" => "",
-        "PWD" => ""
+        "Uid"      => "",
+        "PWD"      => ""
     ];
     $conn = sqlsrv_connect($serverName, $connectionOptions);
     if ($conn === false) {
@@ -27,17 +27,18 @@ if (file_exists(__DIR__ . '/../includes/db.php')) {
     }
 }
 
-$user_id = (int)$_SESSION['user_id'];
+$user_id     = (int)$_SESSION['user_id'];
+$active_page = 'open_plays';
 
 // 2. Fetch Manager Profile Details (Avatar & City)
-$sql_profile = "SELECT avatar_url, city FROM users WHERE user_id = ?";
+$sql_profile  = "SELECT avatar_url, city FROM users WHERE user_id = ?";
 $stmt_profile = sqlsrv_query($conn, $sql_profile, [$user_id]);
-$avatar = "";
+$avatar       = "";
 $manager_city = "Facility HQ";
 
 if ($stmt_profile && sqlsrv_has_rows($stmt_profile)) {
     $profile_row = sqlsrv_fetch_array($stmt_profile, SQLSRV_FETCH_ASSOC);
-    $avatar = $profile_row['avatar_url'];
+    $avatar      = $profile_row['avatar_url'];
     if (!empty($profile_row['city'])) {
         $manager_city = $profile_row['city'];
     }
@@ -49,7 +50,7 @@ $display_avatar = !empty($avatar) ? $avatar : "default_avatar.png";
 
 // Alert messaging (supports Post/Redirect/Get status flags and inline validation errors)
 $success_msg = "";
-$error_msg = "";
+$error_msg   = "";
 
 if (isset($_GET['status'])) {
     if ($_GET['status'] === 'created') {
@@ -61,14 +62,14 @@ if (isset($_GET['status'])) {
 
 // Preserve form inputs if validation fails
 $form_values = [
-    'court_id' => '',
-    'title' => '',
+    'court_id'        => '',
+    'title'           => '',
     'skill_level_req' => 'All Levels',
-    'play_date' => $today,
-    'start_time' => '08:00',
-    'end_time' => '10:00',
-    'fee' => '150.00',
-    'max_slots' => '8'
+    'play_date'       => $today,
+    'start_time'      => '08:00',
+    'end_time'        => '10:00',
+    'fee'             => '150.00',
+    'max_slots'       => '8'
 ];
 
 // 3. Handle POST Actions (Create Open Play / Cancel Open Play)
@@ -76,29 +77,29 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST['action'])) {
 
     // ACTION A: Create a New Open Play Session
     if ($_POST['action'] === 'create_open_play') {
-        $court_id = isset($_POST['court_id']) ? (int)$_POST['court_id'] : 0;
-        $title = trim($_POST['title'] ?? '');
+        $court_id        = isset($_POST['court_id']) ? (int)$_POST['court_id'] : 0;
+        $title           = trim($_POST['title'] ?? '');
         $skill_level_req = trim($_POST['skill_level_req'] ?? 'All Levels');
-        $play_date = trim($_POST['play_date'] ?? '');
-        $start_time_raw = trim($_POST['start_time'] ?? '');
-        $end_time_raw = trim($_POST['end_time'] ?? '');
-        $fee = isset($_POST['fee']) ? (float)$_POST['fee'] : -1;
-        $max_slots = isset($_POST['max_slots']) ? (int)$_POST['max_slots'] : 0;
+        $play_date       = trim($_POST['play_date'] ?? '');
+        $start_time_raw  = trim($_POST['start_time'] ?? '');
+        $end_time_raw    = trim($_POST['end_time'] ?? '');
+        $fee             = isset($_POST['fee']) ? (float)$_POST['fee'] : -1;
+        $max_slots       = isset($_POST['max_slots']) ? (int)$_POST['max_slots'] : 0;
 
         $form_values = [
-            'court_id' => $court_id,
-            'title' => $title,
+            'court_id'        => $court_id,
+            'title'           => $title,
             'skill_level_req' => $skill_level_req,
-            'play_date' => $play_date,
-            'start_time' => $start_time_raw,
-            'end_time' => $end_time_raw,
-            'fee' => $_POST['fee'] ?? '150.00',
-            'max_slots' => $max_slots
+            'play_date'       => $play_date,
+            'start_time'      => $start_time_raw,
+            'end_time'        => $end_time_raw,
+            'fee'             => $_POST['fee'] ?? '150.00',
+            'max_slots'       => $max_slots
         ];
 
         $allowed_skills = ['All Levels', 'Beginner', 'Intermediate', 'Advanced'];
         $start_time_sql = strlen($start_time_raw) === 5 ? $start_time_raw . ":00" : $start_time_raw;
-        $end_time_sql = strlen($end_time_raw) === 5 ? $end_time_raw . ":00" : $end_time_raw;
+        $end_time_sql   = strlen($end_time_raw) === 5 ? $end_time_raw . ":00" : $end_time_raw;
 
         if ($court_id <= 0 || $title === '' || $play_date === '' || $start_time_raw === '' || $end_time_raw === '') {
             $error_msg = "Please complete all required session fields.";
@@ -126,7 +127,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST['action'])) {
                   AND v.manager_id = ?
                   AND c.is_active = 1
             ";
-            $stmt_verify = sqlsrv_query($conn, $sql_verify_court, [$court_id, $user_id]);
+            $stmt_verify    = sqlsrv_query($conn, $sql_verify_court, [$court_id, $user_id]);
             $is_valid_court = ($stmt_verify && sqlsrv_has_rows($stmt_verify));
             if ($stmt_verify) {
                 sqlsrv_free_stmt($stmt_verify);
@@ -145,7 +146,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST['action'])) {
                       AND end_time > ?
                 ";
                 $stmt_conflict_op = sqlsrv_query($conn, $sql_conflict_op, [$court_id, $play_date, $end_time_sql, $start_time_sql]);
-                $conflict_op_row = null;
+                $conflict_op_row  = null;
                 if ($stmt_conflict_op && sqlsrv_has_rows($stmt_conflict_op)) {
                     $conflict_op_row = sqlsrv_fetch_array($stmt_conflict_op, SQLSRV_FETCH_ASSOC);
                 }
@@ -167,7 +168,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST['action'])) {
                       )
                 ";
                 $stmt_conflict_bk = sqlsrv_query($conn, $sql_conflict_booking, [$court_id, $play_date, $end_time_sql, $start_time_sql]);
-                $conflict_bk_row = null;
+                $conflict_bk_row  = null;
                 if ($stmt_conflict_bk && sqlsrv_has_rows($stmt_conflict_bk)) {
                     $conflict_bk_row = sqlsrv_fetch_array($stmt_conflict_bk, SQLSRV_FETCH_ASSOC);
                 }
@@ -229,7 +230,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST['action'])) {
               AND (o.play_date > ? OR (o.play_date = ? AND o.end_time > ?))
         ";
         $stmt_owner = sqlsrv_query($conn, $sql_check_owner, [$play_id, $user_id, $today, $today, $now_time]);
-        $owns_play = ($stmt_owner && sqlsrv_has_rows($stmt_owner));
+        $owns_play  = ($stmt_owner && sqlsrv_has_rows($stmt_owner));
         if ($stmt_owner) {
             sqlsrv_free_stmt($stmt_owner);
         }
@@ -280,7 +281,7 @@ $sql_courts = "
       AND c.is_active = 1
     ORDER BY v.venue_name ASC, c.court_name ASC
 ";
-$result_courts = sqlsrv_query($conn, $sql_courts, [$user_id]);
+$result_courts  = sqlsrv_query($conn, $sql_courts, [$user_id]);
 $manager_courts = [];
 if ($result_courts && sqlsrv_has_rows($result_courts)) {
     while ($row = sqlsrv_fetch_array($result_courts, SQLSRV_FETCH_ASSOC)) {
@@ -310,12 +311,12 @@ $sql_upcoming = "
       AND (o.play_date > ? OR (o.play_date = ? AND o.end_time > ?))
     ORDER BY o.play_date ASC, o.start_time ASC
 ";
-$result_upcoming = sqlsrv_query($conn, $sql_upcoming, [$user_id, $today, $today, $now_time]);
-$upcoming_plays = [];
+$result_upcoming      = sqlsrv_query($conn, $sql_upcoming, [$user_id, $today, $today, $now_time]);
+$upcoming_plays       = [];
 $total_booked_players = 0;
 if ($result_upcoming && sqlsrv_has_rows($result_upcoming)) {
     while ($row = sqlsrv_fetch_array($result_upcoming, SQLSRV_FETCH_ASSOC)) {
-        $upcoming_plays[] = $row;
+        $upcoming_plays[]      = $row;
         $total_booked_players += (int)$row['booked_slots'];
     }
 }
@@ -339,7 +340,7 @@ $sql_rosters = "
       AND (o.play_date > ? OR (o.play_date = ? AND o.end_time > ?))
     ORDER BY r.registered_at ASC
 ";
-$result_rosters = sqlsrv_query($conn, $sql_rosters, [$user_id, $today, $today, $now_time]);
+$result_rosters  = sqlsrv_query($conn, $sql_rosters, [$user_id, $today, $today, $now_time]);
 $rosters_by_play = [];
 if ($result_rosters && sqlsrv_has_rows($result_rosters)) {
     while ($r_row = sqlsrv_fetch_array($result_rosters, SQLSRV_FETCH_ASSOC)) {
@@ -373,7 +374,7 @@ $sql_past = "
     ORDER BY o.play_date DESC, o.start_time DESC
 ";
 $result_past = sqlsrv_query($conn, $sql_past, [$user_id, $today, $today, $now_time]);
-$past_plays = [];
+$past_plays  = [];
 if ($result_past && sqlsrv_has_rows($result_past)) {
     while ($row = sqlsrv_fetch_array($result_past, SQLSRV_FETCH_ASSOC)) {
         $past_plays[] = $row;
@@ -393,55 +394,14 @@ $past_count = count($past_plays);
     <!-- Bootstrap 5.2.3 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
     <!-- RALLIQ Orange & Slate Theme -->
-    <link rel="stylesheet" href="../ralliq-theme.css?v=4">
+    <link rel="stylesheet" href="../ralliq-theme.css?v=5">
 </head>
 <body>
 
-    <!-- Sticky Top Navigation Bar (Matched to manage_rentals.php) -->
-    <nav class="navbar navbar-expand-lg navbar-ralliq bg-white border-bottom sticky-top py-3">
-        <div class="container">
-            <a class="navbar-brand d-flex align-items-center gap-2" href="manager_dashboard.php">
-                <img src="../assets/RalliQ Main Logo.png" alt="RALLIQ Logo" height="30">
-                <span class="badge rounded-pill badge-slate px-2 py-1" style="font-size: 0.7rem; letter-spacing: 0.5px;">ADMIN</span>
-            </a>
+    <?php include '../includes/manager_nav.php'; ?>
 
-            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#managerNavbar" aria-controls="managerNavbar" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-
-            <div class="collapse navbar-collapse" id="managerNavbar">
-                <!-- Left-aligned Navigation Options -->
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-4 gap-lg-2">
-                    <li class="nav-item">
-                        <a class="nav-link text-stone fw-medium" href="manager_dashboard.php">Dashboard</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link text-stone fw-medium" href="manage_courts.php">Court Management</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link text-stone fw-medium" href="facility_scheduling.php">Facility Scheduling</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link text-stone fw-medium" href="manage_rentals.php">Private Rentals</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link active fw-semibold" aria-current="page" href="manage_open_plays.php">Open Plays</a>
-                    </li>
-                </ul>
-
-                <div class="d-flex align-items-center gap-3">
-                    <a href="edit_profile.php" class="d-flex align-items-center text-decoration-none gap-2">
-                        <img src="../avatars/<?php echo htmlspecialchars($display_avatar); ?>" onerror="this.src='../avatars/default_avatar.png';" alt="Manager Avatar" class="nav-avatar">
-                        <span class="fw-semibold small text-dark">My Profile</span>
-                    </a>
-                    <a href="../logout.php" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">Logout</a>
-                </div>
-            </div>
-        </div>
-    </nav>
-
-    <!-- Clean White Page Header Strip (Matched to manage_rentals.php) -->
-    <header class="page-header-strip bg-white border-bottom py-4 mb-4">
+    <!-- Clean White Page Header Strip -->
+    <header class="page-header-strip">
         <div class="container">
             <div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3">
                 <div>
@@ -614,14 +574,14 @@ $past_count = count($past_plays);
                         <div class="d-flex flex-column gap-3">
                             <?php foreach ($upcoming_plays as $play): ?>
                                 <?php
-                                    $pid = (int)$play['play_id'];
-                                    $booked = (int)$play['booked_slots'];
-                                    $max = (int)$play['max_slots'];
-                                    $is_full = ($booked >= $max);
+                                    $pid           = (int)$play['play_id'];
+                                    $booked        = (int)$play['booked_slots'];
+                                    $max           = (int)$play['max_slots'];
+                                    $is_full       = ($booked >= $max);
                                     $play_date_str = $play['play_date']->format('M d, Y');
-                                    $start_str = $play['start_time']->format('g:i A');
-                                    $end_str = $play['end_time']->format('g:i A');
-                                    $fee_str = number_format((float)$play['fee'], 2);
+                                    $start_str     = $play['start_time']->format('g:i A');
+                                    $end_str       = $play['end_time']->format('g:i A');
+                                    $fee_str       = number_format((float)$play['fee'], 2);
                                 ?>
                                 <div class="roster-item-card d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
                                     <div class="d-flex align-items-center gap-3">
@@ -687,11 +647,11 @@ $past_count = count($past_plays);
                         <div class="d-flex flex-column gap-2">
                             <?php foreach ($past_plays as $past): ?>
                                 <?php
-                                    $p_date = $past['play_date']->format('M d, Y');
-                                    $p_start = $past['start_time']->format('g:i A');
-                                    $p_end = $past['end_time']->format('g:i A');
+                                    $p_date   = $past['play_date']->format('M d, Y');
+                                    $p_start  = $past['start_time']->format('g:i A');
+                                    $p_end    = $past['end_time']->format('g:i A');
                                     $attended = (int)$past['attended_slots'];
-                                    $p_max = (int)$past['max_slots'];
+                                    $p_max    = (int)$past['max_slots'];
                                 ?>
                                 <div class="p-3 rounded-4 border bg-white d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
                                     <div>
@@ -713,10 +673,10 @@ $past_count = count($past_plays);
             </div>
         </div>
 
-        <!-- Participant Roster Modals (Placed outside cards to avoid transform/overflow clipping) -->
+        <!-- Participant Roster Modals -->
         <?php foreach ($upcoming_plays as $play): ?>
             <?php
-                $pid = (int)$play['play_id'];
+                $pid            = (int)$play['play_id'];
                 $roster_entries = $rosters_by_play[$pid] ?? [];
             ?>
             <div class="modal fade" id="rosterModal<?php echo $pid; ?>" tabindex="-1" aria-labelledby="rosterModalLabel<?php echo $pid; ?>" aria-hidden="true">
@@ -738,8 +698,8 @@ $past_count = count($past_plays);
                                 <div class="d-flex flex-column gap-2">
                                     <?php foreach ($roster_entries as $entry): ?>
                                         <?php
-                                            $p_avatar = !empty($entry['avatar_url']) ? $entry['avatar_url'] : 'default_avatar.png';
-                                            $is_guest = !empty($entry['guest_name']);
+                                            $p_avatar       = !empty($entry['avatar_url']) ? $entry['avatar_url'] : 'default_avatar.png';
+                                            $is_guest       = !empty($entry['guest_name']);
                                             $display_player = $is_guest
                                                 ? $entry['guest_name'] . " (Guest of " . $entry['first_name'] . " " . $entry['last_name'] . ")"
                                                 : $entry['first_name'] . " " . $entry['last_name'];
